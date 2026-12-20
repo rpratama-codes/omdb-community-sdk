@@ -1,85 +1,237 @@
-# OMDb api fetcher
+# OMDb API Fetcher
 
-Predefined OMDb api fetcher : this is a implement of the api feature of OMDb.
+A zero-dependency TypeScript 7 SDK for the [OMDb (Open Movie Database) API](https://www.omdbapi.com/), built on native `fetch` with complete JSDoc annotations, strict type definitions, and Vitest unit tests.
 
-## Get started
+## Features
 
-```js
-const { Omdb } = require('omdb-api-fetcher')
+- **TypeScript 7 & JSDoc**: Strict typing (`strict`, `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`) with full JSDoc comments preserved in emitted `.d.ts` declaration files.
+- **Zero runtime dependencies**: Uses the built-in Web `fetch` and `URLSearchParams` APIs (Node.js 18+, modern browsers, Deno, Bun, edge runtimes).
+- **Full OMDb API coverage**:
+  - Lookup by IMDb ID (`i`, supports 7- and 8-digit IDs)
+  - Lookup by title (`t`)
+  - Paginated search (`s` + `page` 1–100)
+  - Series seasons (`Season`) and specific episodes (`Season` + `Episode`)
+  - `json`, `xml`, and JSONP (`callback`) responses with narrowed TypeScript return types
+  - Patron Poster API URL builder & image fetcher (`https://img.omdbapi.com/`)
+- **Structured error handling**: Throws typed `OmdbError` instances for validation, network, HTTP, parsing, and OMDb API errors.
+- **Flexible usage**: Configure defaults once in `new Omdb(...)` and override any parameter per call.
 
-const movies = async (yourParam) => {
+## Requirements
 
-    // Using destructuring or anything base on your case.
-    const {title} = yourParam
+- Node.js `>= 18.0.0` (or any runtime with standard `fetch`)
+- An OMDb API key — get a free key at [omdbapi.com/apikey.aspx](https://www.omdbapi.com/apikey.aspx)
 
-    const movie = new Omdb({
-        search: title,
-        apiKey: 'YOUR_API_KEY'
-    })
+## Installation
 
-    const metaData = await movie.fetchSearch()
-
-    console.log(metaData)
-
-}
+```bash
+npm install omdb-api-fetcher
 ```
 
-## Parameter References
+## Quick Start
 
-Look at the Function Parmeter Equivalent Table bellow to looking for the parameter.
+```ts
+import { Omdb } from 'omdb-api-fetcher'
 
-```js
-const movie = new Omdb({
-    search: 'any_title',
-    apiKey: 'YOUR_API_KEY',
-    type: 'movie',
-    imdbId: 'movie_id_on_imdb',
-    year: 2023,
-    plot: 'full',
-    format: 'json',
-    callback: 'callback_name',
+const omdb = new Omdb({
+  apiKey: process.env.OMDB_API_KEY!,
+})
+
+// 1. Fetch by IMDb ID (recommended)
+const movie = await omdb.fetchById({
+  imdbId: 'tt1285016',
+  plot: 'full',
+})
+console.log(movie.Title, movie.imdbRating)
+
+// 2. Fetch by title
+const byTitle = await omdb.fetchByTitle({
+  title: 'Inception',
+  year: 2010,
+})
+console.log(byTitle.Director)
+
+// 3. Search titles with pagination (pages 1–100)
+const results = await omdb.fetchSearch({
+  search: 'Batman',
+  type: 'movie',
+  page: 1,
+})
+console.log(results.totalResults, results.Search)
+```
+
+### Constructor Defaults Style
+
+You can also pass default query parameters to the constructor (compatible with earlier versions of this SDK; `OmdbFetch` is also exported as an alias of `Omdb`):
+
+```ts
+import { Omdb } from 'omdb-api-fetcher'
+
+const client = new Omdb({
+  apiKey: 'YOUR_API_KEY',
+  search: 'Interstellar',
+  type: 'movie',
+})
+
+const results = await client.fetchSearch()
+```
+
+## API Methods
+
+### `fetchById(options?)`
+
+Fetches a movie, series, or episode by IMDb ID (`i`).
+
+```ts
+const movie = await omdb.fetchById({
+  imdbId: 'tt1285016',
+  plot: 'full',
+  type: 'movie',
 })
 ```
 
-## Builtin Metodh
+### `fetchByTitle(options?)`
 
-```js
-    const instane = new Omdb({
-        search: title,
-        apiKey: 'YOUR_API_KEY'
-    })
+Fetches the closest matching title (`t`).
 
-    // fetchById() --> this method will fetch movie 
-    // exactly by id (Highly Recomended)
-    const getMovieById = await instance.fetchById()
-
-    // fetchByTitle() --> this method will fetch movie 
-    // with similar names at first result (Not Recomended)
-    const getMovieByTitle = await instance.fetchByTitle()
-
-    // fetchSearch() --> this method is will fetch search
-    // movie. it useful if you want to directly has a
-    // feature for searching movie from omdb.
-    const searchMovie = await movie.fetchSearch()
-
+```ts
+const series = await omdb.fetchByTitle({
+  title: 'Game of Thrones',
+  type: 'series',
+  plot: 'short',
+})
 ```
 
-## Function Parmeter Equivalent Table
+### `fetchSearch(options?)`
 
-| **Function Parameter** | **API Querry Parameter** | **Required** | **Valid Options**      | **Default Value** | **Description**                        |
-|------------------------|----------------------|--------------|------------------------|-------------------|----------------------------------------|
-| search                 | s                    | Yes          |                        | empty           | Movie title to search for. **         |
-| imdbId                 | i                    | Optional*    |                        | empty           | A valid IMDb ID (e.g. tt1285016)       |
-| title                  | t                    | Optional*    |                        | empty           | Movie title to search for.             |
-| type                   | type                 | No           | movie, series, episode | empty           | Type of result to return.              |
-| year                   | y                    | No           |                        | empty           | Year of release.                       |
-| plot                   | plot                 | No           | short, full            | short             | Return short or full plot.             |
-| page                   | page                 | No           | 1-100                  | 1                 | Page number to return. **              |
-| format                 | r                    | No           | json, xml              | json              | The data type to return.               |
-| callback               | callback             | No           |                        | empty           | JSONP callback name.                   |
-| apiVersion             | v                    | No           |                        | 1                 | API version (reserved for future use). |
-| apiKey                 | apikey               | Yes          |                        | empty               | API Key                                |
+Searches OMDb titles (`s`) and returns up to 10 results per page along with `totalResults`.
 
-Note:  
-<sup> * </sup> Optional  
-<sup> ** </sup> For fetchSearch Only
+```ts
+const page2 = await omdb.fetchSearch({
+  search: 'Batman',
+  type: 'movie',
+  year: 2005,
+  page: 2,
+})
+```
+
+### `fetchSeason(options?)`
+
+Fetches all episodes in a series season (`Season`), identified by either `imdbId` or `title`.
+
+```ts
+const season1 = await omdb.fetchSeason({
+  imdbId: 'tt0944947',
+  season: 1,
+})
+console.log(season1.Episodes)
+```
+
+### `fetchEpisode(options?)`
+
+Fetches details for a specific episode (`Season` + `Episode`), identified by either `imdbId` or `title`.
+
+```ts
+const pilot = await omdb.fetchEpisode({
+  title: 'Game of Thrones',
+  season: 1,
+  episode: 1,
+  plot: 'full',
+})
+console.log(pilot.Title, pilot.Plot)
+```
+
+### `getPosterUrl(options?)` & `fetchPoster(options?)`
+
+Builds a URL or fetches raw image bytes (`ArrayBuffer`) from the OMDb Poster API (`https://img.omdbapi.com/`).
+
+> **Note:** Per [omdbapi.com](https://www.omdbapi.com/), the Poster API is only available to OMDb patrons.
+
+```ts
+const posterUrl = omdb.getPosterUrl({ imdbId: 'tt1285016', height: 600 })
+const posterBytes = await omdb.fetchPoster({ imdbId: 'tt1285016', height: 600 })
+```
+
+### XML and JSONP Responses
+
+When `format: 'xml'` or `callback` is passed to a fetch method, the SDK resolves to the raw response `string` (automatically inferred by TypeScript):
+
+```ts
+const xml: string = await omdb.fetchById({
+  imdbId: 'tt1285016',
+  format: 'xml',
+})
+
+const jsonp: string = await omdb.fetchSearch({
+  search: 'Batman',
+  callback: 'handleOmdb',
+})
+```
+
+## Parameter Reference
+
+| SDK Option | OMDb Query Parameter | Applies To | Valid Options / Type | Default | Description |
+| --- | --- | --- | --- | --- | --- |
+| `apiKey` | `apikey` | All (Required) | `string` | — | Your OMDb API key. |
+| `imdbId` | `i` | `fetchById`, `fetchSeason`, `fetchEpisode`, Poster | `string` (e.g. `tt1285016`) | — | Valid 7- or 8-digit IMDb ID. |
+| `title` | `t` | `fetchByTitle`, `fetchSeason`, `fetchEpisode` | `string` | — | Movie, series, or episode title. |
+| `search` | `s` | `fetchSearch` | `string` | — | Title keyword to search for. |
+| `type` | `type` | `fetchById`, `fetchByTitle`, `fetchSearch` | `'movie' \| 'series' \| 'episode'` | — | Filter results by media type. |
+| `year` | `y` | `fetchById`, `fetchByTitle`, `fetchSearch` | `number \| string` | — | Year of release. |
+| `plot` | `plot` | `fetchById`, `fetchByTitle`, `fetchEpisode` | `'short' \| 'full'` | `'short'` | Return short or full plot. |
+| `page` | `page` | `fetchSearch` | Integer `1`–`100` | `1` | Page number of search results. |
+| `season` | `Season` | `fetchSeason`, `fetchEpisode`, `fetchById`, `fetchByTitle` | Integer `>= 1` | — | Season number of a series. |
+| `episode` | `Episode` | `fetchEpisode`, `fetchById`, `fetchByTitle` | Integer `>= 1` | — | Episode number (requires `season`). |
+| `format` | `r` | Data endpoints | `'json' \| 'xml'` | `'json'` | Data format to return. |
+| `callback` | `callback` | Data endpoints | `string` | — | JSONP callback function name. |
+| `apiVersion` | `v` | Data endpoints | `number \| string` | `1` | API version (reserved for future use). |
+| `height` | `h` | `getPosterUrl`, `fetchPoster` | Integer `>= 1` | — | Desired poster height in pixels. |
+| `baseUrl` | — | Constructor | URL `string` | `'https://www.omdbapi.com/'` | Override data API endpoint. |
+| `posterBaseUrl` | — | Constructor | URL `string` | `'https://img.omdbapi.com/'` | Override Poster API endpoint. |
+| `fetch` | — | Constructor | `typeof fetch` | `globalThis.fetch` | Custom `fetch` implementation. |
+
+## Error Handling
+
+All validation, network, HTTP, JSON parsing, and OMDb `{ Response: "False" }` errors throw an `OmdbError` with a structured `code` and optional `statusCode`:
+
+```ts
+import { Omdb, OmdbError } from 'omdb-api-fetcher'
+
+const omdb = new Omdb({ apiKey: 'YOUR_API_KEY' })
+
+try {
+  await omdb.fetchByTitle({ title: 'Nonexistent Movie XYZ' })
+} catch (error) {
+  if (error instanceof OmdbError) {
+    console.error(`[${error.code}] (${error.statusCode ?? 'N/A'}): ${error.message}`)
+  }
+}
+```
+
+| `error.code` | Meaning |
+| --- | --- |
+| `'VALIDATION_ERROR'` | Missing or invalid client config or method parameter (e.g. empty `apiKey`, `page` outside `1`–`100`). |
+| `'NETWORK_ERROR'` | Underlying `fetch` call rejected (network/transport failure). |
+| `'HTTP_ERROR'` | Non-2xx HTTP response (e.g. `401 Unauthorized` for an invalid API key). |
+| `'API_ERROR'` | OMDb returned `{ Response: "False", Error: "..." }` (e.g. `"Movie not found!"`). |
+| `'PARSE_ERROR'` | Response body could not be parsed as valid JSON. |
+
+## Development
+
+```bash
+# Compile TypeScript 7 -> dist/ (JS + .d.ts + source maps)
+npm run build
+
+# Run strict TypeScript 7 typechecking across src/ and tests/
+npm run typecheck
+
+# Run Vitest unit tests once
+npm test
+
+# Run Vitest in watch mode
+npm run test:watch
+```
+
+## License
+
+SDK code is licensed under the [MIT License](./LICENSE.md).  
+OMDb API content is provided by [OMDb API](https://www.omdbapi.com/) and licensed under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/).
