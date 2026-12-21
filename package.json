@@ -1,5 +1,5 @@
 {
-  "name": "omdb-api-fetcher",
+  "name": "omdb-community-sdk",
   "version": "1.0.0",
   "description": "TypeScript SDK for the OMDb (Open Movie Database) API",
   "type": "module",
@@ -25,11 +25,12 @@
     "typecheck": "tsc --noEmit -p tsconfig.test.json",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
     "prepublishOnly": "npm run clean && npm run build"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/RandomModules/omdb-api-fetcher.git"
+    "url": "git+https://github.com/rpratama-codes/omdb-community-sdk.git"
   },
   "keywords": [
     "omdb",
@@ -40,13 +41,14 @@
     "typescript",
     "fetch"
   ],
-  "author": "RandomModules",
+  "author": "rpratama-codes",
   "license": "MIT",
   "bugs": {
-    "url": "https://github.com/RandomModules/omdb-api-fetcher/issues"
+    "url": "https://github.com/rpratama-codes/omdb-community-sdk/issues"
   },
-  "homepage": "https://github.com/RandomModules/omdb-api-fetcher#readme",
+  "homepage": "https://github.com/rpratama-codes/omdb-community-sdk#readme",
   "devDependencies": {
+    "@vitest/coverage-v8": "^5.1.2",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"
   }
