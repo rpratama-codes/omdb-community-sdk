@@ -1,5 +1,5 @@
 {
-  "name": "omdb-community-sdk",
+  "name": "@rpratama-codes/omdb-community-sdk",
   "version": "1.0.0",
   "description": "TypeScript SDK for the OMDb (Open Movie Database) API",
   "type": "module",
@@ -16,6 +16,9 @@
     "readme.md",
     "LICENSE.md"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "engines": {
     "node": ">=18.0.0"
   },
