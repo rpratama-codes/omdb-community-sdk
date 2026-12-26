@@ -20,6 +20,7 @@ import type {
   OmdbEpisodeResponse,
   OmdbMediaType,
   OmdbPlotType,
+  OmdbPosterImage,
   OmdbResponseFormat,
   OmdbSearchResponse,
   OmdbSeasonResponse,
@@ -134,6 +135,74 @@ function validateUrl(url: string, fieldName: string): string {
 }
 
 /**
+ * Detects common image MIME types from binary magic bytes when the server
+ * omits or sends a generic `Content-Type` header.
+ *
+ * @param buffer - Raw binary image data.
+ * @returns Detected MIME type (e.g. `'image/jpeg'`, `'image/png'`) or `undefined`.
+ */
+function detectImageContentType(buffer: ArrayBuffer): string | undefined {
+  const bytes = new Uint8Array(buffer)
+  if (
+    bytes.length >= 4 &&
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47
+  ) {
+    return 'image/png'
+  }
+  if (
+    bytes.length >= 3 &&
+    bytes[0] === 0xff &&
+    bytes[1] === 0xd8 &&
+    bytes[2] === 0xff
+  ) {
+    return 'image/jpeg'
+  }
+  if (
+    bytes.length >= 4 &&
+    bytes[0] === 0x47 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x38
+  ) {
+    return 'image/gif'
+  }
+  if (
+    bytes.length >= 12 &&
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) {
+    return 'image/webp'
+  }
+  return undefined
+}
+
+/**
+ * Encodes an `ArrayBuffer` into a Base64 string using standard Web APIs.
+ * Processes bytes in chunks to avoid call stack limits on large poster images.
+ *
+ * @param buffer - Binary payload to encode.
+ * @returns Base64-encoded string.
+ */
+function arrayBufferToBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer)
+  const chunkSize = 0x8000
+  const chunks: string[] = []
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    chunks.push(String.fromCharCode(...bytes.subarray(offset, offset + chunkSize)))
+  }
+  return globalThis.btoa(chunks.join(''))
+}
+
+/**
  * SDK client for interacting with the OMDb (Open Movie Database) REST API.
  *
  * Supports fetching titles by IMDb ID (`i`), by exact/closest title (`t`),
@@ -184,6 +253,9 @@ export class Omdb {
       config.posterBaseUrl ?? OMDB_POSTER_BASE_URL,
       'posterBaseUrl',
     )
+    if (config.posterHeight !== undefined) {
+      validatePositiveInteger(config.posterHeight, 'posterHeight')
+    }
     this.fetchImpl = config.fetch ?? ((...args) => globalThis.fetch(...args))
 
     this.defaults = {
@@ -199,6 +271,7 @@ export class Omdb {
       format: config.format,
       callback: config.callback,
       apiVersion: config.apiVersion,
+      posterHeight: config.posterHeight,
     }
   }
 
@@ -482,14 +555,127 @@ export class Omdb {
     url.searchParams.set('apikey', this.apiKey)
     url.searchParams.set('i', imdbId)
 
-    if (options.height !== undefined) {
+    const height = options.height ?? this.defaults.posterHeight
+    if (height !== undefined) {
       url.searchParams.set(
         'h',
-        String(validatePositiveInteger(options.height, 'height')),
+        String(validatePositiveInteger(height, 'height')),
       )
     }
 
     return url.toString()
+  }
+
+  /**
+   * Fetches a poster image and its metadata from the OMDb Poster API (`img.omdbapi.com`).
+   *
+   * Validates that the server returns a non-empty image response and resolves the
+   * MIME `contentType` from the response headers or binary magic bytes.
+   *
+   * @remarks
+   * The OMDb Poster API is only available to OMDb patrons.
+   *
+   * @param options - Poster options including `imdbId` and optional `height`.
+   * @returns Structured {@link OmdbPosterImage} containing raw bytes, `contentType`, `size`, and `url`.
+   * @throws {OmdbError} On validation, network, non-2xx HTTP, API, or non-image/empty response errors.
+   *
+   * @example
+   * ```ts
+   * const poster = await omdb.fetchPosterImage({ imdbId: 'tt1285016', height: 600 })
+   * console.log(poster.contentType, poster.size)
+   * ```
+   */
+  public async fetchPosterImage(
+    options: PosterOptions = {},
+  ): Promise<OmdbPosterImage> {
+    const requestUrl = this.getPosterUrl(options)
+    const response = await this.executeFetch(requestUrl)
+
+    if (!response.ok) {
+      const errorMessage = await this.extractHttpErrorMessage(
+        response,
+        `OMDb Poster API request failed with status ${response.status}`,
+      )
+      throw new OmdbError(errorMessage, {
+        code: 'HTTP_ERROR',
+        statusCode: response.status,
+      })
+    }
+
+    const rawContentType = response.headers.get('content-type')
+    const normalizedContentType =
+      rawContentType?.split(';')[0]?.trim().toLowerCase() ?? ''
+
+    if (
+      normalizedContentType === 'application/json' ||
+      normalizedContentType === 'text/json'
+    ) {
+      let parsed: unknown
+      try {
+        parsed = await response.json()
+      } catch (error) {
+        throw new OmdbError(
+          `Expected an image response from OMDb Poster API, received "${normalizedContentType}"`,
+          {
+            code: 'PARSE_ERROR',
+            statusCode: response.status,
+            cause: error,
+          },
+        )
+      }
+
+      if (isOmdbApiError(parsed)) {
+        throw new OmdbError(
+          parsed.Error || 'OMDb Poster API returned an error response',
+          {
+            code: 'API_ERROR',
+            statusCode: response.status,
+          },
+        )
+      }
+
+      throw new OmdbError(
+        `Expected an image response from OMDb Poster API, received "${normalizedContentType}"`,
+        {
+          code: 'PARSE_ERROR',
+          statusCode: response.status,
+        },
+      )
+    }
+
+    if (
+      normalizedContentType.length > 0 &&
+      !normalizedContentType.startsWith('image/') &&
+      normalizedContentType !== 'application/octet-stream'
+    ) {
+      throw new OmdbError(
+        `Expected an image response from OMDb Poster API, received "${normalizedContentType}"`,
+        {
+          code: 'PARSE_ERROR',
+          statusCode: response.status,
+        },
+      )
+    }
+
+    const data = await response.arrayBuffer()
+    if (data.byteLength === 0) {
+      throw new OmdbError('OMDb Poster API returned an empty image response', {
+        code: 'PARSE_ERROR',
+        statusCode: response.status,
+      })
+    }
+
+    const contentType = normalizedContentType.startsWith('image/')
+      ? normalizedContentType
+      : (detectImageContentType(data) ??
+        (normalizedContentType || 'application/octet-stream'))
+
+    return {
+      data,
+      contentType,
+      size: data.byteLength,
+      url: response.url || requestUrl,
+    }
   }
 
   /**
@@ -500,7 +686,7 @@ export class Omdb {
    *
    * @param options - Poster options including `imdbId` and optional `height`.
    * @returns Binary image data as an `ArrayBuffer`.
-   * @throws {OmdbError} On validation, network, or non-2xx HTTP errors.
+   * @throws {OmdbError} On validation, network, non-2xx HTTP, API, or non-image/empty response errors.
    *
    * @example
    * ```ts
@@ -508,20 +694,51 @@ export class Omdb {
    * ```
    */
   public async fetchPoster(options: PosterOptions = {}): Promise<ArrayBuffer> {
-    const url = this.getPosterUrl(options)
-    const response = await this.executeFetch(url)
+    const poster = await this.fetchPosterImage(options)
+    return poster.data
+  }
 
-    if (!response.ok) {
-      throw new OmdbError(
-        `OMDb Poster API request failed with status ${response.status}`,
-        {
-          code: 'HTTP_ERROR',
-          statusCode: response.status,
-        },
-      )
-    }
+  /**
+   * Fetches a poster image as a typed Web `Blob` from the OMDb Poster API (`img.omdbapi.com`).
+   *
+   * @remarks
+   * The OMDb Poster API is only available to OMDb patrons.
+   *
+   * @param options - Poster options including `imdbId` and optional `height`.
+   * @returns Image `Blob` with its resolved MIME `type`.
+   * @throws {OmdbError} On validation, network, non-2xx HTTP, API, or non-image/empty response errors.
+   *
+   * @example
+   * ```ts
+   * const blob = await omdb.fetchPosterBlob({ imdbId: 'tt1285016', height: 600 })
+   * ```
+   */
+  public async fetchPosterBlob(options: PosterOptions = {}): Promise<Blob> {
+    const poster = await this.fetchPosterImage(options)
+    return new Blob([poster.data], { type: poster.contentType })
+  }
 
-    return response.arrayBuffer()
+  /**
+   * Fetches a poster image and encodes it as a Base64 Data URL (`data:<mime>;base64,...`)
+   * ready for use in HTML `<img>` elements or CSS backgrounds.
+   *
+   * @remarks
+   * The OMDb Poster API is only available to OMDb patrons.
+   *
+   * @param options - Poster options including `imdbId` and optional `height`.
+   * @returns Base64-encoded Data URL string.
+   * @throws {OmdbError} On validation, network, non-2xx HTTP, API, or non-image/empty response errors.
+   *
+   * @example
+   * ```ts
+   * const dataUrl = await omdb.fetchPosterDataUrl({ imdbId: 'tt1285016', height: 600 })
+   * ```
+   */
+  public async fetchPosterDataUrl(
+    options: PosterOptions = {},
+  ): Promise<string> {
+    const poster = await this.fetchPosterImage(options)
+    return `data:${poster.contentType};base64,${arrayBufferToBase64(poster.data)}`
   }
 
   /**
@@ -712,7 +929,10 @@ export class Omdb {
   /**
    * Attempts to extract a descriptive error message from a non-2xx OMDb HTTP response.
    */
-  private async extractHttpErrorMessage(response: Response): Promise<string> {
+  private async extractHttpErrorMessage(
+    response: Response,
+    fallbackMessage = `OMDb API request failed with status ${response.status}`,
+  ): Promise<string> {
     try {
       const text = await response.text()
       if (text.trim().length > 0) {
@@ -725,7 +945,7 @@ export class Omdb {
       // Fall back to standard HTTP status error message when body is not JSON.
     }
 
-    return `OMDb API request failed with status ${response.status}`
+    return fallbackMessage
   }
 }
 

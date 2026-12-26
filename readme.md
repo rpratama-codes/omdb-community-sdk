@@ -4,7 +4,6 @@ A zero-dependency TypeScript 7 SDK for the [OMDb (Open Movie Database) API](http
 
 ## Features
 
-- **TypeScript 7 & JSDoc**: Strict typing (`strict`, `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`) with full JSDoc comments preserved in emitted `.d.ts` declaration files.
 - **Zero runtime dependencies**: Uses the built-in Web `fetch` and `URLSearchParams` APIs (Node.js 18+, modern browsers, Deno, Bun, edge runtimes).
 - **Full OMDb API coverage**:
   - Lookup by IMDb ID (`i`, supports 7- and 8-digit IDs)
@@ -12,9 +11,10 @@ A zero-dependency TypeScript 7 SDK for the [OMDb (Open Movie Database) API](http
   - Paginated search (`s` + `page` 1–100)
   - Series seasons (`Season`) and specific episodes (`Season` + `Episode`)
   - `json`, `xml`, and JSONP (`callback`) responses with narrowed TypeScript return types
-  - Patron Poster API URL builder & image fetcher (`https://img.omdbapi.com/`)
+  - Patron Poster API URL builder & image retrieval helpers (`https://img.omdbapi.com/` — `ArrayBuffer`, metadata, `Blob`, and Base64 Data URL)
 - **Structured error handling**: Throws typed `OmdbError` instances for validation, network, HTTP, parsing, and OMDb API errors.
 - **Flexible usage**: Configure defaults once in `new Omdb(...)` and override any parameter per call.
+- **TypeScript 7 & JSDoc**: Strict typing (`strict`, `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`) with full JSDoc comments preserved in emitted `.d.ts` declaration files.
 
 ## Requirements
 
@@ -140,15 +140,28 @@ const pilot = await omdb.fetchEpisode({
 console.log(pilot.Title, pilot.Plot)
 ```
 
-### `getPosterUrl(options?)` & `fetchPoster(options?)`
+### Poster API (`img.omdbapi.com`)
 
-Builds a URL or fetches raw image bytes (`ArrayBuffer`) from the OMDb Poster API (`https://img.omdbapi.com/`).
+Build URLs or retrieve poster images from the OMDb Poster API (`https://img.omdbapi.com/`) as raw bytes (`ArrayBuffer`), structured metadata (`OmdbPosterImage`), a Web `Blob`, or a Base64 Data URL.
 
 > **Note:** Per [omdbapi.com](https://www.omdbapi.com/), the Poster API is only available to OMDb patrons.
 
 ```ts
+// Build Poster API URL
 const posterUrl = omdb.getPosterUrl({ imdbId: 'tt1285016', height: 600 })
+
+// Fetch structured image payload + metadata ({ data, contentType, size, url })
+const posterImage = await omdb.fetchPosterImage({ imdbId: 'tt1285016', height: 600 })
+console.log(posterImage.contentType, posterImage.size)
+
+// Fetch raw binary bytes (ArrayBuffer)
 const posterBytes = await omdb.fetchPoster({ imdbId: 'tt1285016', height: 600 })
+
+// Fetch as a typed Blob
+const posterBlob = await omdb.fetchPosterBlob({ imdbId: 'tt1285016', height: 600 })
+
+// Fetch as a Base64 Data URL (e.g. for <img src={dataUrl} />)
+const posterDataUrl = await omdb.fetchPosterDataUrl({ imdbId: 'tt1285016', height: 600 })
 ```
 
 ### XML and JSONP Responses
@@ -184,7 +197,8 @@ const jsonp: string = await omdb.fetchSearch({
 | `format` | `r` | Data endpoints | `'json' \| 'xml'` | `'json'` | Data format to return. |
 | `callback` | `callback` | Data endpoints | `string` | — | JSONP callback function name. |
 | `apiVersion` | `v` | Data endpoints | `number \| string` | `1` | API version (reserved for future use). |
-| `height` | `h` | `getPosterUrl`, `fetchPoster` | Integer `>= 1` | — | Desired poster height in pixels. |
+| `height` | `h` | Poster methods | Integer `>= 1` | `posterHeight` | Desired poster height in pixels. |
+| `posterHeight` | `h` | Constructor | Integer `>= 1` | — | Default poster height in pixels for Poster API calls. |
 | `baseUrl` | — | Constructor | URL `string` | `'https://www.omdbapi.com/'` | Override data API endpoint. |
 | `posterBaseUrl` | — | Constructor | URL `string` | `'https://img.omdbapi.com/'` | Override Poster API endpoint. |
 | `fetch` | — | Constructor | `typeof fetch` | `globalThis.fetch` | Custom `fetch` implementation. |
@@ -213,7 +227,7 @@ try {
 | `'NETWORK_ERROR'` | Underlying `fetch` call rejected (network/transport failure). |
 | `'HTTP_ERROR'` | Non-2xx HTTP response (e.g. `401 Unauthorized` for an invalid API key). |
 | `'API_ERROR'` | OMDb returned `{ Response: "False", Error: "..." }` (e.g. `"Movie not found!"`). |
-| `'PARSE_ERROR'` | Response body could not be parsed as valid JSON. |
+| `'PARSE_ERROR'` | Response body could not be parsed as valid JSON, or Poster API returned a non-image / empty response. |
 
 ## Development
 
