@@ -1,6 +1,6 @@
 {
   "name": "omdb-api-fetcher",
-  "version": "1.1.0",
+  "version": "1.0.0",
   "description": "TypeScript SDK for the OMDb (Open Movie Database) API",
   "type": "module",
   "main": "./dist/index.js",
@@ -47,6 +47,7 @@
   },
   "homepage": "https://github.com/RandomModules/omdb-api-fetcher#readme",
   "devDependencies": {
+    "@vitest/coverage-v8": "^5.1.2",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"
   }
