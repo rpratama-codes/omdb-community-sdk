@@ -77,14 +77,14 @@ jobs:
       - name: Build package
         run: npm run build
 
-      - name: Publish to npm
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-          DIST_TAG: ${{ steps.pkg.outputs.dist_tag }}
-          DRY_RUN: ${{ inputs.dry_run }}
-        run: |
-          if [ "$DRY_RUN" = "true" ]; then
-            npm publish --access public --tag "$DIST_TAG" --dry-run
-          else
-            npm publish --provenance --access public --tag "$DIST_TAG"
-          fi
+      # - name: Publish to npm
+      #   env:
+      #     NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      #     DIST_TAG: ${{ steps.pkg.outputs.dist_tag }}
+      #     DRY_RUN: ${{ inputs.dry_run }}
+      #   run: |
+      #     if [ "$DRY_RUN" = "true" ]; then
+      #       npm publish --access public --tag "$DIST_TAG" --dry-run
+      #     else
+      #       npm publish --provenance --access public --tag "$DIST_TAG"
+      #     fi
