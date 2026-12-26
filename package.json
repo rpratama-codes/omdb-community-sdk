@@ -1,6 +1,6 @@
 {
   "name": "@rpratama-codes/omdb-community-sdk",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "TypeScript SDK for the OMDb (Open Movie Database) API",
   "type": "module",
   "main": "./dist/index.js",
