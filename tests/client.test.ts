@@ -8,6 +8,7 @@ import {
   type FetchImplementation,
   type OmdbDetailResponse,
   type OmdbEpisodeResponse,
+  type OmdbPosterImage,
   type OmdbSearchResponse,
   type OmdbSeasonResponse,
 } from '../src/index.js'
@@ -145,7 +146,7 @@ describe('Omdb constructor & exports', () => {
     )
   })
 
-  it('throws VALIDATION_ERROR when baseUrl or posterBaseUrl is invalid', () => {
+  it('throws VALIDATION_ERROR when baseUrl, posterBaseUrl, or posterHeight is invalid', () => {
     expect(
       () => new Omdb({ apiKey: 'test-key', baseUrl: 'not-a-valid-url' }),
     ).toThrowError(/baseUrl must be a valid URL/)
@@ -153,6 +154,14 @@ describe('Omdb constructor & exports', () => {
     expect(
       () => new Omdb({ apiKey: 'test-key', posterBaseUrl: ':::invalid' }),
     ).toThrowError(/posterBaseUrl must be a valid URL/)
+
+    expect(
+      () => new Omdb({ apiKey: 'test-key', posterHeight: 0 }),
+    ).toThrowError(/posterHeight must be an integer/)
+
+    expect(
+      () => new Omdb({ apiKey: 'test-key', posterHeight: 120.5 }),
+    ).toThrowError(/posterHeight must be an integer/)
   })
 
   it('falls back to globalThis.fetch when custom fetch is not provided', async () => {
@@ -507,6 +516,206 @@ describe('Omdb Poster API', () => {
     ).rejects.toMatchObject({
       code: 'HTTP_ERROR',
       statusCode: 404,
+    })
+  })
+
+  it('uses constructor posterHeight as default and allows per-call override', () => {
+    const omdb = new Omdb({
+      apiKey: 'patron-key',
+      imdbId: 'tt1285016',
+      posterHeight: 600,
+    })
+
+    const defaultSizedUrl = new URL(omdb.getPosterUrl())
+    expect(defaultSizedUrl.searchParams.get('h')).toBe('600')
+
+    const overriddenUrl = new URL(omdb.getPosterUrl({ height: 1200 }))
+    expect(overriddenUrl.searchParams.get('h')).toBe('1200')
+  })
+
+  it('fetches structured poster image metadata via fetchPosterImage', async () => {
+    const jpegBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10])
+    const mockFetch = vi.fn<FetchImplementation>(async () => {
+      return new Response(jpegBytes, {
+        status: 200,
+        headers: { 'content-type': 'image/jpeg; charset=binary' },
+      })
+    })
+
+    const omdb = new Omdb({
+      apiKey: 'patron-key',
+      posterHeight: 600,
+      fetch: mockFetch,
+    })
+
+    const image = await omdb.fetchPosterImage({ imdbId: 'tt1285016' })
+    expectTypeOf(image).toEqualTypeOf<OmdbPosterImage>()
+    expect(new Uint8Array(image.data)).toEqual(jpegBytes)
+    expect(image.contentType).toBe('image/jpeg')
+    expect(image.size).toBe(jpegBytes.byteLength)
+    expect(image.url).toBe(
+      'https://img.omdbapi.com/?apikey=patron-key&i=tt1285016&h=600',
+    )
+  })
+
+  it('infers image MIME type from magic bytes when content-type is omitted or generic', async () => {
+    const cases: Array<{ bytes: Uint8Array<ArrayBuffer>; expected: string }> = [
+      { bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d]), expected: 'image/png' },
+      { bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xdb]), expected: 'image/jpeg' },
+      { bytes: new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61]), expected: 'image/gif' },
+      {
+        bytes: new Uint8Array([
+          0x52, 0x49, 0x46, 0x46, 0x00, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50,
+        ]),
+        expected: 'image/webp',
+      },
+      { bytes: new Uint8Array([0x01, 0x02, 0x03]), expected: 'application/octet-stream' },
+    ]
+
+    for (const testCase of cases) {
+      const mockFetch = vi.fn<FetchImplementation>(async () => {
+        return new Response(testCase.bytes, { status: 200 })
+      })
+      const omdb = new Omdb({ apiKey: 'patron-key', fetch: mockFetch })
+      const image = await omdb.fetchPosterImage({ imdbId: 'tt1285016' })
+      expect(image.contentType).toBe(testCase.expected)
+    }
+
+    const octetFetch = vi.fn<FetchImplementation>(async () => {
+      return new Response(new Uint8Array([0x89, 0x50, 0x4e, 0x47]), {
+        status: 200,
+        headers: { 'content-type': 'application/octet-stream' },
+      })
+    })
+    const omdbOctet = new Omdb({ apiKey: 'patron-key', fetch: octetFetch })
+    const detected = await omdbOctet.fetchPosterImage({ imdbId: 'tt1285016' })
+    expect(detected.contentType).toBe('image/png')
+  })
+
+  it('fetches poster as Blob via fetchPosterBlob', async () => {
+    const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a])
+    const mockFetch = vi.fn<FetchImplementation>(async () => {
+      return new Response(pngBytes, {
+        status: 200,
+        headers: { 'content-type': 'image/png' },
+      })
+    })
+
+    const omdb = new Omdb({ apiKey: 'patron-key', fetch: mockFetch })
+    const blob = await omdb.fetchPosterBlob({ imdbId: 'tt1285016' })
+
+    expectTypeOf(blob).toEqualTypeOf<Blob>()
+    expect(blob).toBeInstanceOf(Blob)
+    expect(blob.type).toBe('image/png')
+    expect(blob.size).toBe(pngBytes.byteLength)
+    expect(new Uint8Array(await blob.arrayBuffer())).toEqual(pngBytes)
+  })
+
+  it('fetches poster as Base64 Data URL via fetchPosterDataUrl (including large payloads)', async () => {
+    const largeBytes = new Uint8Array(40_000)
+    largeBytes[0] = 0xff
+    largeBytes[1] = 0xd8
+    largeBytes[2] = 0xff
+    for (let i = 3; i < largeBytes.length; i++) {
+      largeBytes[i] = i % 251
+    }
+
+    const mockFetch = vi.fn<FetchImplementation>(async () => {
+      return new Response(largeBytes, {
+        status: 200,
+        headers: { 'content-type': 'image/jpeg' },
+      })
+    })
+
+    const omdb = new Omdb({ apiKey: 'patron-key', fetch: mockFetch })
+    const dataUrl = await omdb.fetchPosterDataUrl({ imdbId: 'tt1285016' })
+
+    expectTypeOf(dataUrl).toEqualTypeOf<string>()
+    expect(dataUrl.startsWith('data:image/jpeg;base64,')).toBe(true)
+
+    const base64Part = dataUrl.slice('data:image/jpeg;base64,'.length)
+    const decoded = Uint8Array.from(globalThis.atob(base64Part), (ch) =>
+      ch.charCodeAt(0),
+    )
+    expect(decoded).toEqual(largeBytes)
+  })
+
+  it('validates Poster API error responses, non-image responses, and empty bodies', async () => {
+    const unauthorizedFetch = vi.fn<FetchImplementation>(async () => {
+      return new Response(
+        JSON.stringify({ Response: 'False', Error: 'Invalid API key!' }),
+        { status: 401, headers: { 'content-type': 'application/json' } },
+      )
+    })
+    const omdb401 = new Omdb({ apiKey: 'bad-key', fetch: unauthorizedFetch })
+    await expect(
+      omdb401.fetchPosterImage({ imdbId: 'tt1285016' }),
+    ).rejects.toMatchObject({
+      code: 'HTTP_ERROR',
+      statusCode: 401,
+      message: 'Invalid API key!',
+    })
+
+    const apiErrorFetch = vi.fn<FetchImplementation>(async () => {
+      return new Response(
+        JSON.stringify({ Response: 'False', Error: 'Poster not found!' }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      )
+    })
+    const omdbApiError = new Omdb({ apiKey: 'patron-key', fetch: apiErrorFetch })
+    await expect(
+      omdbApiError.fetchPosterImage({ imdbId: 'tt1285016' }),
+    ).rejects.toMatchObject({
+      code: 'API_ERROR',
+      statusCode: 200,
+      message: 'Poster not found!',
+    })
+
+    const htmlFetch = vi.fn<FetchImplementation>(async () => {
+      return new Response('<html>Error</html>', {
+        status: 200,
+        headers: { 'content-type': 'text/html; charset=utf-8' },
+      })
+    })
+    const omdbHtml = new Omdb({ apiKey: 'patron-key', fetch: htmlFetch })
+    await expect(
+      omdbHtml.fetchPosterImage({ imdbId: 'tt1285016' }),
+    ).rejects.toMatchObject({
+      code: 'PARSE_ERROR',
+      statusCode: 200,
+      message: 'Expected an image response from OMDb Poster API, received "text/html"',
+    })
+
+    const brokenJsonFetch = vi.fn<FetchImplementation>(async () => {
+      return new Response('{invalid', {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    })
+    const omdbBrokenJson = new Omdb({
+      apiKey: 'patron-key',
+      fetch: brokenJsonFetch,
+    })
+    await expect(
+      omdbBrokenJson.fetchPosterImage({ imdbId: 'tt1285016' }),
+    ).rejects.toMatchObject({
+      code: 'PARSE_ERROR',
+      statusCode: 200,
+    })
+
+    const emptyFetch = vi.fn<FetchImplementation>(async () => {
+      return new Response(new Uint8Array(0), {
+        status: 200,
+        headers: { 'content-type': 'image/jpeg' },
+      })
+    })
+    const omdbEmpty = new Omdb({ apiKey: 'patron-key', fetch: emptyFetch })
+    await expect(
+      omdbEmpty.fetchPosterImage({ imdbId: 'tt1285016' }),
+    ).rejects.toMatchObject({
+      code: 'PARSE_ERROR',
+      statusCode: 200,
+      message: 'OMDb Poster API returned an empty image response',
     })
   })
 })
