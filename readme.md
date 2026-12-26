@@ -24,13 +24,13 @@ A zero-dependency TypeScript 7 SDK for the [OMDb (Open Movie Database) API](http
 ## Installation
 
 ```bash
-npm install omdb-api-fetcher
+npm install @rpratama-codes/omdb-community-sdk
 ```
 
 ## Quick Start
 
 ```ts
-import { Omdb } from 'omdb-api-fetcher'
+import { Omdb } from '@rpratama-codes/omdb-community-sdk'
 
 const omdb = new Omdb({
   apiKey: process.env.OMDB_API_KEY!,
@@ -64,7 +64,7 @@ console.log(results.totalResults, results.Search)
 You can also pass default query parameters to the constructor (compatible with earlier versions of this SDK; `OmdbFetch` is also exported as an alias of `Omdb`):
 
 ```ts
-import { Omdb } from 'omdb-api-fetcher'
+import { Omdb } from '@rpratama-codes/omdb-community-sdk'
 
 const client = new Omdb({
   apiKey: 'YOUR_API_KEY',
@@ -208,7 +208,7 @@ const jsonp: string = await omdb.fetchSearch({
 All validation, network, HTTP, JSON parsing, and OMDb `{ Response: "False" }` errors throw an `OmdbError` with a structured `code` and optional `statusCode`:
 
 ```ts
-import { Omdb, OmdbError } from 'omdb-api-fetcher'
+import { Omdb, OmdbError } from '@rpratama-codes/omdb-community-sdk'
 
 const omdb = new Omdb({ apiKey: 'YOUR_API_KEY' })
 

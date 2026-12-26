@@ -216,7 +216,7 @@ function arrayBufferToBase64(buffer: ArrayBuffer): string {
  *
  * @example
  * ```ts
- * import { Omdb } from 'omdb-api-fetcher'
+ * import { Omdb } from '@rpratama-codes/omdb-community-sdk'
  *
  * const omdb = new Omdb({ apiKey: 'YOUR_API_KEY' })
  *
