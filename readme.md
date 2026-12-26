@@ -4,7 +4,6 @@ A zero-dependency TypeScript 7 SDK for the [OMDb (Open Movie Database) API](http
 
 ## Features
 
-- **TypeScript 7 & JSDoc**: Strict typing (`strict`, `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`) with full JSDoc comments preserved in emitted `.d.ts` declaration files.
 - **Zero runtime dependencies**: Uses the built-in Web `fetch` and `URLSearchParams` APIs (Node.js 18+, modern browsers, Deno, Bun, edge runtimes).
 - **Full OMDb API coverage**:
   - Lookup by IMDb ID (`i`, supports 7- and 8-digit IDs)
@@ -15,6 +14,7 @@ A zero-dependency TypeScript 7 SDK for the [OMDb (Open Movie Database) API](http
   - Patron Poster API URL builder & image retrieval helpers (`https://img.omdbapi.com/` — `ArrayBuffer`, metadata, `Blob`, and Base64 Data URL)
 - **Structured error handling**: Throws typed `OmdbError` instances for validation, network, HTTP, parsing, and OMDb API errors.
 - **Flexible usage**: Configure defaults once in `new Omdb(...)` and override any parameter per call.
+- **TypeScript 7 & JSDoc**: Strict typing (`strict`, `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`) with full JSDoc comments preserved in emitted `.d.ts` declaration files.
 
 ## Requirements
 
