@@ -1,4 +1,4 @@
-# OMDb API Fetcher
+# OMDb Community SDK
 
 A zero-dependency TypeScript 7 SDK for the [OMDb (Open Movie Database) API](https://www.omdbapi.com/), built on native `fetch` with complete JSDoc annotations, strict type definitions, and Vitest unit tests.
 
@@ -243,6 +243,9 @@ npm test
 
 # Run Vitest in watch mode
 npm run test:watch
+
+# Run Vitest with V8 code coverage
+npm run test:coverage
 ```
 
 ## License
