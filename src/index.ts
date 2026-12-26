@@ -22,6 +22,7 @@ export type {
   OmdbEpisodeResponse,
   OmdbMediaType,
   OmdbPlotType,
+  OmdbPosterImage,
   OmdbRating,
   OmdbResponseFormat,
   OmdbSearchItem,

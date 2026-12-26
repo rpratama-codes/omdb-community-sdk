@@ -148,6 +148,12 @@ export interface OmdbConfig extends OmdbCommonOptions {
   posterBaseUrl?: string | undefined
 
   /**
+   * Default desired poster height in pixels (`h` query parameter) for Poster API requests.
+   * Must be a positive integer (`>= 1`).
+   */
+  posterHeight?: number | undefined
+
+  /**
    * Optional custom `fetch` implementation for dependency injection,
    * custom middleware, or unit testing.
    *
@@ -299,8 +305,25 @@ export interface PosterOptions {
 
   /**
    * Optional desired poster height in pixels (`h` query parameter).
+   * Falls back to the instance `posterHeight` default if omitted.
    */
   height?: number | undefined
+}
+
+/**
+ * Poster image binary payload and metadata returned by {@link Omdb.fetchPosterImage}.
+ *
+ * @see https://www.omdbapi.com/#usage
+ */
+export interface OmdbPosterImage {
+  /** Raw binary poster image data. */
+  data: ArrayBuffer
+  /** Resolved MIME content type of the image (e.g. `'image/jpeg'`, `'image/png'`). */
+  contentType: string
+  /** Byte length of the retrieved poster image. */
+  size: number
+  /** Resolved Poster API URL that served the image. */
+  url: string
 }
 
 /**
